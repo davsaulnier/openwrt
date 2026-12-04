@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * TP-Link Deco M4R v3: Deco M5 v3 hardware in an M4R case.
+ *
+ * Differences from the Deco M5 v3:
+ *  - the second firmware slot starts at 0x1020000 instead of 0xd90000,
+ *  - TP-Link data (soft-version@1, profile@1, default-config@1, url-sig)
+ *    occupies 0x1fc0000-0x2000000 and must not be overwritten.
+ *
+ * The flash map below follows the TP-Link partition table stored on the
+ * device (partition-table@0 at 0x230000 / partition-table@1 at 0xf90000).
+ */
+
+#include "qcom-ipq4019-deco-m5.dtsi"
+
+/ {
+	model = "TP-Link Deco M4R v3";
+	compatible = "tplink,deco-m4r-v3", "qcom,ipq4019";
+
+	aliases {
+		led-boot = &led_gpios_blue;
+		led-failsafe = &led_gpios_red;
+		led-running = &led_gpios_green;
+		led-upgrade = &led_gpios_red;
+	};
+
+	led_gpios {
+		status = "okay";
+		compatible = "gpio-leds";
+
+		led_gpios_red: led@0 {
+			gpios = <&tlmm 28 GPIO_ACTIVE_LOW>;
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_FAULT;
+		};
+		led_gpios_green: led@1 {
+			gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_POWER;
+		};
+		led_gpios_blue: led@2 {
+			gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_BOOT;
+		};
+	};
+};
+
+/*
+ * Replace the Deco M5 partitions located after OPAQUE. The partitions up
+ * to and including OPAQUE are identical and keep their nvmem cells.
+ */
+&{/soc/spi@78b5000/flash@0/partitions} {
+	/delete-node/ partition@240000;
+	/delete-node/ partition@540000;
+	/delete-node/ partition@d10000;
+	/delete-node/ partition@d90000;
+
+	partition@240000 {
+		label = "0:HLOS";
+		reg = <0x00240000 0x00320000>;
+		read-only;
+	};
+
+	/* file-system@0 .. partition-table@1 of the TP-Link table */
+	partition@560000 {
+		label = "0:rootfs";
+		reg = <0x00560000 0x00a40000>;
+		read-only;
+	};
+
+	partition@fa0000 {
+		label = "0:APPSBL_1";
+		reg = <0x00fa0000 0x00080000>;
+		read-only;
+	};
+
+	/*
+	 * os-image@1 + file-system@1. U-Boot boots the FIT image at the
+	 * start of this partition; the FIT parser then splits it into
+	 * "kernel", "rootfs" and "rootfs_data" (writable overlay).
+	 */
+	partition@1020000 {
+		label = "firmware";
+		compatible = "denx,fit";
+		reg = <0x01020000 0x00fa0000>;
+	};
+
+	partition@1fc0000 {
+		label = "soft-version";
+		reg = <0x01fc0000 0x00010000>;
+		read-only;
+	};
+
+	partition@1fd0000 {
+		label = "profile";
+		reg = <0x01fd0000 0x00010000>;
+		read-only;
+	};
+
+	partition@1fe0000 {
+		label = "default-config";
+		reg = <0x01fe0000 0x00010000>;
+		read-only;
+	};
+
+	partition@1ff0000 {
+		label = "url-sig";
+		reg = <0x01ff0000 0x00010000>;
+		read-only;
+	};
+};
